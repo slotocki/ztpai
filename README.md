@@ -140,9 +140,6 @@ cd ProjektZTPAI2
 dotnet run
 ```
 
-- API: `https://localhost:7003` lub `http://localhost:5129`
-- Swagger UI: `https://localhost:7003/swagger`
-
 Przy pierwszym uruchomieniu baza zostanie **automatycznie zmigrowana** i zasilona danymi testowymi.
 
 ### 3. Frontend (Angular)
