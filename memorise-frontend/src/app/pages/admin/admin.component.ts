@@ -4,7 +4,7 @@ import { RouterLink } from '@angular/router';
 import { AdminService } from '../../services/admin.service';
 import { ToastService } from '../../services/toast.service';
 import { AuthService } from '../../services/auth.service';
-import { AdminUser, AdminClass, AuditLog } from '../../models/models';
+import { AdminUser, AdminClass } from '../../models/models';
 
 @Component({
   selector: 'app-admin',
@@ -17,7 +17,6 @@ import { AdminUser, AdminClass, AuditLog } from '../../models/models';
       <div class="tabs">
         <button [class.active]="tab()==='users'" (click)="tab.set('users')">Użytkownicy</button>
         <button [class.active]="tab()==='classes'" (click)="tab.set('classes')">Klasy</button>
-        <button [class.active]="tab()==='logs'" (click)="tab.set('logs')">Logi / Audyt</button>
       </div>
 
       @if (tab() === 'users') {
@@ -105,42 +104,6 @@ import { AdminUser, AdminClass, AuditLog } from '../../models/models';
           </div>
         </section>
       }
-
-      @if (tab() === 'logs') {
-        <section>
-          <h2>Logi audytowe ({{ logs().length }})</h2>
-          <div class="table-container">
-            <table>
-              <thead>
-                <tr>
-                  <th>ID</th>
-                  <th>Akcja</th>
-                  <th>Encja</th>
-                  <th>ID encji</th>
-                  <th>ID użytk.</th>
-                  <th>Email użytk.</th>
-                  <th>Szczegóły</th>
-                  <th>Data</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (l of logs(); track l.id) {
-                  <tr>
-                    <td>{{ l.id }}</td>
-                    <td><span class="badge action">{{ l.action }}</span></td>
-                    <td>{{ l.entityType || '—' }}</td>
-                    <td>{{ l.entityId ?? '—' }}</td>
-                    <td>{{ l.userId ?? '—' }}</td>
-                    <td>{{ l.userEmail || '—' }}</td>
-                    <td>{{ l.details || '—' }}</td>
-                    <td>{{ l.createdAt | date:'yyyy-MM-dd HH:mm' }}</td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-        </section>
-      }
     </div>
   `,
   styles: [`
@@ -163,14 +126,12 @@ import { AdminUser, AdminClass, AuditLog } from '../../models/models';
     .btn-danger { background: #ef5350; color: white; }
     .btn-primary { background: #2196F3; color: white; }
     .meta { color: #999; font-size: 0.85rem; }
-    .badge.action { background: #fff3e0; color: #e65100; }
   `]
 })
 export class AdminComponent implements OnInit {
-  tab = signal<'users' | 'classes' | 'logs'>('users');
+  tab = signal<'users' | 'classes'>('users');
   users = signal<AdminUser[]>([]);
   classes = signal<AdminClass[]>([]);
-  logs = signal<AuditLog[]>([]);
 
   constructor(
     private adminService: AdminService,
@@ -180,3 +141,57 @@ export class AdminComponent implements OnInit {
 
   ngOnInit() {
     this.loadUsers();
+    this.loadClasses();
+  }
+
+  loadUsers() {
+    this.adminService.getUsers().subscribe({
+      next: (res) => {
+        if (res.ok) {
+          this.users.set(res.data ?? []);
+        }
+      },
+      error: () => this.toast.show('Błąd pobierania użytkowników', 'error')
+    });
+  }
+
+  loadClasses() {
+    this.adminService.getClasses().subscribe({
+      next: (res) => {
+        if (res.ok) {
+          this.classes.set(res.data ?? []);
+        }
+      },
+      error: () => this.toast.show('Błąd pobierania klas', 'error')
+    });
+  }
+
+  changeRole(userId: number, event: Event) {
+    const role = (event.target as HTMLSelectElement).value;
+    this.adminService.updateRole(userId, role).subscribe({
+      next: (res) => {
+        if (res.ok) {
+          this.toast.show('Rola została zmieniona', 'success');
+          this.loadUsers();
+        } else {
+          this.toast.show(res.error?.message ?? 'Błąd', 'error');
+        }
+      },
+      error: () => this.toast.show('Błąd zmiany roli', 'error')
+    });
+  }
+
+  toggleStatus(userId: number, enabled: boolean) {
+    this.adminService.updateStatus(userId, enabled).subscribe({
+      next: (res) => {
+        if (res.ok) {
+          this.toast.show('Status został zmieniony', 'success');
+          this.loadUsers();
+        } else {
+          this.toast.show(res.error?.message ?? 'Błąd', 'error');
+        }
+      },
+      error: () => this.toast.show('Błąd zmiany statusu', 'error')
+    });
+  }
+}

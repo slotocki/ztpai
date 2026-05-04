@@ -119,5 +119,3 @@ export interface AdminClass {
   language: string | null;
   createdAt: string;
 }
-
-exp

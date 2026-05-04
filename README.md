@@ -16,7 +16,7 @@ MemoRise to platforma edukacyjna do nauki przy użyciu fiszek. System umożliwia
 - Automatyczne generowanie kodów zaproszeniowych dla klas
 - Tworzenie własnych zestawów fiszek z kartami
 - Przypisywanie zestawów do wielu klas jednocześnie
-- Podgląd postępów uczniów w klasie (aktualizacje na żywo przez SignalR)
+- Podgląd postępów uczniów w klasie (aktualizacje na żywo przez SignalR, oparte na architekturze Event-Driven z MassTransit + RabbitMQ)
 - Panel zarządzania zestawami (edycja, usuwanie kart i zestawów)
 
 ### Dla administratorów
@@ -27,9 +27,10 @@ MemoRise to platforma edukacyjna do nauki przy użyciu fiszek. System umożliwia
 
 ### Backend
 - **ASP.NET Core 9** — Web API
-- **PostgreSQL ** — baza danych (Npgsql)
+- **PostgreSQL** — baza danych (Npgsql)
 - **JWT Bearer Authentication** — uwierzytelnianie i autoryzacja
 - **SignalR** — komunikacja w czasie rzeczywistym
+- **MassTransit + RabbitMQ** — architektura Event-Driven (asynchroniczne powiadomienia o postępach nauki)
 
 ### Frontend
 - **Angular ** — standalone components, signals
@@ -44,7 +45,7 @@ MemoRise to platforma edukacyjna do nauki przy użyciu fiszek. System umożliwia
 
 ```
 ProjektZTPAI2/
-├── docker-compose.yaml              # PostgreSQL + pgAdmin
+├── docker-compose.yaml              # PostgreSQL + pgAdmin + RabbitMQ
 ├── ProjektZTPAI2.sln               
 │
 ├── ProjektZTPAI2/                   # Backend ASP.NET Core
@@ -74,6 +75,10 @@ ProjektZTPAI2/
 │   │   ├── Card.cs
 │   │   ├── Progress.cs
 │   │   └── TaskEntity.cs
+│   ├── Contracts/                   # Kontrakty zdarzeń (Event-Driven)
+│   │   └── StudyCompletedEvent.cs   # Zdarzenie zakończenia sesji nauki
+│   ├── Consumers/                   # Konsumenci MassTransit
+│   │   └── StudyCompletedConsumer.cs # Odbiór zdarzeń i powiadomień SignalR
 │   ├── DTOs/                        # Data Transfer Objects
 │   ├── Hubs/
 │   │   └── ClassProgressHub.cs      # SignalR hub (postępy na żywo)
@@ -125,8 +130,9 @@ ProjektZTPAI2/
 docker compose up -d
 ```
 
-PostgreSQL 16 dostępny na `localhost:5433`.  
-pgAdmin dostępny na `http://localhost:5050`.
+- **PostgreSQL 16** dostępny na `localhost:5433`
+- **pgAdmin** dostępny na `http://localhost:5050`
+- **RabbitMQ Management UI** dostępny na `http://localhost:15672` (login: `guest`, hasło: `guest`)
 
 ### 2. Backend (ASP.NET Core)
 
@@ -248,6 +254,55 @@ Kod klasy testowej: **ABC12345** (Klasa 4a - niemiecki)
 |---|---|
 | `/hubs/class-progress` | WebSocket — aktualizacje postępów uczniów w czasie rzeczywistym |
 
+## Architektura Event-Driven (MassTransit + RabbitMQ)
+
+System powiadomień o postępach nauki został zaimplementowany w oparciu o architekturę zdarzeniową:
+
+### Flow zdarzenia
+1. **Student** odpowiada na fiszkę (`POST /api/progress/answer`)
+2. **StudyService** publikuje zdarzenie `StudyCompletedEvent` przez `IPublishEndpoint` (MassTransit)
+3. **RabbitMQ** odbiera wiadomość i kolejkuje ją w kolejce `study-completed`
+4. **StudyCompletedConsumer** przetwarza zdarzenie:
+   - Aktualizuje encje `Progress` w bazie danych (`LastReviewed`)
+   - Wysyła powiadomienie SignalR do grupy `class-{ClassId}`
+
+### Kontrakt zdarzenia
+```csharp
+public record StudyCompletedEvent(
+    int UserId,           // ID ucznia
+    int ClassId,          // ID klasy
+    int DeckId,           // ID zestawu fiszek
+    int CardId,           // ID fiszki
+    bool Correct,         // Czy odpowiedź była poprawna
+    string Status,        // Status postępu (new/learning/known)
+    int CorrectStreak,    // Seria poprawnych odpowiedzi
+    int WrongStreak,      // Seria błędnych odpowiedzi
+    double Score,         // Procent opanowanych kart w decku
+    DateTime CompletionTime // Czas zdarzenia
+);
+```
+
+### Retry Policy
+Konsument posiada politykę ponowień: **3 próby** w odstępach **5 sekund**.
+
+```csharp
+cfg.ReceiveEndpoint("study-completed", e =>
+{
+    e.ConfigureConsumer<StudyCompletedConsumer>(context);
+    e.UseMessageRetry(r => r.Interval(3, TimeSpan.FromSeconds(5)));
+});
+```
+
+### Konfiguracja RabbitMQ
+Sekcja `MessageBus` w `appsettings.json`:
+```json
+"MessageBus": {
+  "Host": "localhost",
+  "Port": 5672,
+  "Username": "guest",
+  "Password": "guest"
+}
+```
 
 ## Bezpieczeństwo
 

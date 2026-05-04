@@ -1,8 +1,10 @@
 using System.Text;
+using MassTransit;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
+using ProjektZTPAI2.Consumers;
 using ProjektZTPAI2.Data;
 using ProjektZTPAI2.Hubs;
 using ProjektZTPAI2.Middleware;
@@ -20,6 +22,32 @@ builder.Services.AddScoped<IDeckService, DeckService>();
 builder.Services.AddScoped<IClassService, ClassService>();
 builder.Services.AddScoped<IStudyService, StudyService>();
 builder.Services.AddScoped<IAdminService, AdminService>();
+
+builder.Services.AddMassTransit(x =>
+{
+    x.AddConsumer<StudyCompletedConsumer>();
+
+    x.UsingRabbitMq((context, cfg) =>
+    {
+        var messageBus = builder.Configuration.GetSection("MessageBus");
+        var host = messageBus["Host"] ?? "localhost";
+        var port = messageBus.GetValue<int>("Port", 5672);
+        var username = messageBus["Username"] ?? "guest";
+        var password = messageBus["Password"] ?? "guest";
+
+        cfg.Host(host, (ushort)port, "/", h =>
+        {
+            h.Username(username);
+            h.Password(password);
+        });
+
+        cfg.ReceiveEndpoint("study-completed", e =>
+        {
+            e.ConfigureConsumer<StudyCompletedConsumer>(context);
+            e.UseMessageRetry(r => r.Interval(3, TimeSpan.FromSeconds(5)));
+        });
+    });
+});
 
 builder.Services.AddAuthentication(options =>
 {

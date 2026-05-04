@@ -1,22 +1,22 @@
-﻿using Microsoft.EntityFrameworkCore;
-using Microsoft.AspNetCore.SignalR;
+﻿using MassTransit;
+using Microsoft.EntityFrameworkCore;
+using ProjektZTPAI2.Contracts;
 using ProjektZTPAI2.Data;
 using ProjektZTPAI2.DTOs;
 using ProjektZTPAI2.Entities;
 using ProjektZTPAI2.Exceptions;
-using ProjektZTPAI2.Hubs;
 
 namespace ProjektZTPAI2.Services;
 
 public class StudyService : IStudyService
 {
     private readonly IMemoRiseDbContext _context;
-    private readonly IHubContext<ClassProgressHub> _hubContext;
+    private readonly IPublishEndpoint _publishEndpoint;
 
-    public StudyService(IMemoRiseDbContext context, IHubContext<ClassProgressHub> hubContext)
+    public StudyService(IMemoRiseDbContext context, IPublishEndpoint publishEndpoint)
     {
         _context = context;
-        _hubContext = hubContext;
+        _publishEndpoint = publishEndpoint;
     }
 
     public async Task<NextCardResponse> GetNextCardAsync(int userId, int deckId)
@@ -118,23 +118,25 @@ public class StudyService : IStudyService
             .Select(cd => cd.ClassId)
             .ToListAsync();
 
-        var student = await _context.Users.FindAsync(userId);
+        var totalCards = await _context.Cards.CountAsync(c => c.DeckId == card.Deck.Id);
+        var knownCards = await _context.Cards
+            .CountAsync(c => c.DeckId == card.Deck.Id && c.Progresses.Any(p => p.UserId == userId && p.Status == "known"));
+        var score = totalCards > 0 ? (double)knownCards / totalCards * 100.0 : 0.0;
 
         foreach (var classId in classDecks)
         {
-            await _hubContext.Clients.Group($"class-{classId}")
-                .SendAsync("StudentProgressUpdated", new
-                {
-                    studentId = userId,
-                    studentName = student != null ? $"{student.FirstName} {student.LastName}" : null,
-                    deckId = card.Deck.Id,
-                    deckTitle = card.Deck.Title,
-                    correct,
-                    status = progress.Status,
-                    correctStreak = progress.CorrectStreak,
-                    wrongStreak = progress.WrongStreak,
-                    timestamp = DateTime.UtcNow
-                });
+            await _publishEndpoint.Publish(new StudyCompletedEvent(
+                userId,
+                classId,
+                card.Deck.Id,
+                request.CardId,
+                correct,
+                progress.Status,
+                progress.CorrectStreak,
+                progress.WrongStreak,
+                score,
+                DateTime.UtcNow
+            ));
         }
 
         return new
