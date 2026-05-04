@@ -1,0 +1,24 @@
+@if (isLoggedIn()) {
+  <nav class="navbar">
+    <div class="nav-brand">
+      <a routerLink="/dashboard"><img src="/logo.png" alt="MemoRise" style="height:70px;" /></a>
+    </div>
+    <div class="nav-links">
+      @if (auth.isAdmin()) {
+        <a routerLink="/admin" routerLinkActive="active">Panel admina</a>
+      } @else {
+        <a routerLink="/dashboard" routerLinkActive="active">Dashboard</a>
+        @if (auth.isStudent()) {
+          <a routerLink="/stats" routerLinkActive="active">Statystyki</a>
+        }
+        @if (auth.isTeacher()) {
+          <a routerLink="/teacher" routerLinkActive="active">Panel nauczyciela</a>
+        }
+      }
+      <span class="user-name">{{ auth.user()?.firstName }} {{ auth.user()?.lastName }}</span>
+      <button class="logout-btn" (click)="auth.logout()">Wyloguj</button>
+    </div>
+  </nav>
+}
+<app-toast />
+<router-outlet />

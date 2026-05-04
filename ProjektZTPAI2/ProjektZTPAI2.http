@@ -1,0 +1,6 @@
+@ProjektZTPAI2_HostAddress = http://localhost:5129
+
+GET {{ProjektZTPAI2_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
