@@ -26,20 +26,19 @@ MemoRise to platforma edukacyjna do nauki przy użyciu fiszek. System umożliwia
 ## Technologie
 
 ### Backend
-- **ASP.NET Core 9** — Web API
-- **PostgreSQL** — baza danych (Npgsql)
-- **JWT Bearer Authentication** — uwierzytelnianie i autoryzacja
-- **SignalR** — komunikacja w czasie rzeczywistym
-- **MassTransit + RabbitMQ** — architektura Event-Driven (asynchroniczne powiadomienia o postępach nauki)
+- **ASP.NET Core 9** - Web API
+- **PostgreSQL** - baza danych (Npgsql)
+- **JWT Bearer Authentication** - uwierzytelnianie i autoryzacja
+- **SignalR** - komunikacja w czasie rzeczywistym
+- **RabbitMQ** - asynchroniczne powiadomienia o postępach nauki
 
 ### Frontend
-- **Angular ** — standalone components, signals
+- **Angular ** 
 
 
-
-- **Docker Compose** — konteneryzacja bazy danych
-- **Moq** — mockowanie zależności w testach jednostkowych
-- **xUnit** — framework testowy
+- **Docker Compose** - konteneryzacja bazy danych
+- **Moq** - mockowanie zależności w testach jednostkowych
+- **xUnit** - framework testowy
 
 ## Architektura
 
@@ -75,7 +74,7 @@ ProjektZTPAI2/
 │   │   ├── Card.cs
 │   │   ├── Progress.cs
 │   │   └── TaskEntity.cs
-│   ├── Contracts/                   # Kontrakty zdarzeń (Event-Driven)
+│   ├── Contracts/                   
 │   │   └── StudyCompletedEvent.cs   # Zdarzenie zakończenia sesji nauki
 │   ├── Consumers/                   # Konsumenci MassTransit
 │   │   └── StudyCompletedConsumer.cs # Odbiór zdarzeń i powiadomień SignalR
@@ -101,7 +100,7 @@ ProjektZTPAI2/
 │       │   ├── signalr.service.ts
 │       │   └── auth.interceptor.ts
 │       └── pages/                   
-│           ├── dashboard/           # Pulpit (uczeń / nauczyciel)
+│           ├── dashboard/           # Pulpit 
 │           ├── login/               # Logowanie
 │           ├── register/            # Rejestracja
 │           ├── study/               # Interfejs nauki fiszek
@@ -254,55 +253,16 @@ Kod klasy testowej: **ABC12345** (Klasa 4a - niemiecki)
 |---|---|
 | `/hubs/class-progress` | WebSocket — aktualizacje postępów uczniów w czasie rzeczywistym |
 
-## Architektura Event-Driven (MassTransit + RabbitMQ)
+## MassTransit + RabbitMQ
 
 System powiadomień o postępach nauki został zaimplementowany w oparciu o architekturę zdarzeniową:
 
-### Flow zdarzenia
 1. **Student** odpowiada na fiszkę (`POST /api/progress/answer`)
-2. **StudyService** publikuje zdarzenie `StudyCompletedEvent` przez `IPublishEndpoint` (MassTransit)
+2. **StudyService** publikuje zdarzenie `StudyCompletedEvent` przez `IPublishEndpoint` 
 3. **RabbitMQ** odbiera wiadomość i kolejkuje ją w kolejce `study-completed`
 4. **StudyCompletedConsumer** przetwarza zdarzenie:
    - Aktualizuje encje `Progress` w bazie danych (`LastReviewed`)
    - Wysyła powiadomienie SignalR do grupy `class-{ClassId}`
-
-### Kontrakt zdarzenia
-```csharp
-public record StudyCompletedEvent(
-    int UserId,           // ID ucznia
-    int ClassId,          // ID klasy
-    int DeckId,           // ID zestawu fiszek
-    int CardId,           // ID fiszki
-    bool Correct,         // Czy odpowiedź była poprawna
-    string Status,        // Status postępu (new/learning/known)
-    int CorrectStreak,    // Seria poprawnych odpowiedzi
-    int WrongStreak,      // Seria błędnych odpowiedzi
-    double Score,         // Procent opanowanych kart w decku
-    DateTime CompletionTime // Czas zdarzenia
-);
-```
-
-### Retry Policy
-Konsument posiada politykę ponowień: **3 próby** w odstępach **5 sekund**.
-
-```csharp
-cfg.ReceiveEndpoint("study-completed", e =>
-{
-    e.ConfigureConsumer<StudyCompletedConsumer>(context);
-    e.UseMessageRetry(r => r.Interval(3, TimeSpan.FromSeconds(5)));
-});
-```
-
-### Konfiguracja RabbitMQ
-Sekcja `MessageBus` w `appsettings.json`:
-```json
-"MessageBus": {
-  "Host": "localhost",
-  "Port": 5672,
-  "Username": "guest",
-  "Password": "guest"
-}
-```
 
 ## Bezpieczeństwo
 
